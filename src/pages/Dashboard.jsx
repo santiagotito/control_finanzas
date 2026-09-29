@@ -4,6 +4,7 @@ import { Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import MonthlyAccountsMatrix from '../components/dashboard/MonthlyAccountsMatrix';
 import TodayCardSuggestion from '../components/dashboard/TodayCardSuggestion';
+import SavingsSplitSimulator from '../components/dashboard/SavingsSplitSimulator';
 
 const Dashboard = () => {
     const { loading, error, transactions, recurringRules, accounts } = useAppContext();
@@ -42,6 +43,9 @@ const Dashboard = () => {
 
             {/* SUGERENCIA: qué tarjeta usar hoy según fecha de corte */}
             <TodayCardSuggestion />
+
+            {/* SIMULADOR: reparto del sobrante en fondo/deuda/inversión por etapa */}
+            <SavingsSplitSimulator />
 
             {/* MATRIZ MENSUAL POR CUENTA (cuánto hay / cuánto comprometido) */}
             <MonthlyAccountsMatrix
