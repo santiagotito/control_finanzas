@@ -3,6 +3,7 @@ import { useAppContext } from '../context/AppContext';
 import { Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import MonthlyAccountsMatrix from '../components/dashboard/MonthlyAccountsMatrix';
+import TodayCardSuggestion from '../components/dashboard/TodayCardSuggestion';
 
 const Dashboard = () => {
     const { loading, error, transactions, recurringRules, accounts } = useAppContext();
@@ -38,6 +39,9 @@ const Dashboard = () => {
                     <Plus size={20} />
                 </Link>
             </header>
+
+            {/* SUGERENCIA: qué tarjeta usar hoy según fecha de corte */}
+            <TodayCardSuggestion />
 
             {/* MATRIZ MENSUAL POR CUENTA (cuánto hay / cuánto comprometido) */}
             <MonthlyAccountsMatrix
