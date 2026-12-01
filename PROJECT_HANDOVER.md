@@ -1,12 +1,18 @@
 # PROJECT HANDOVER — Control Financiero
 
 ## ESTADO ACTUAL
-> Última actualización: 2026-07-08
+> Última actualización: 2026-12-01
 
-**Branch activo:** `main` (árbol limpio, sin cambios pendientes)
-**Trabajando en:** Proyecto estable — sin trabajo en progreso desde el 2026-02-08. Se retoma sesión para preparar el proyecto con BMAD.
-**Stack:** React 19 + Vite 7 + Tailwind 3 (frontend, GitHub Pages) · Google Apps Script + Google Sheets (backend, `backend.gs` v5)
-**Último sprint:** Fix de login y robustez del backend (feb 2026)
+**Branch activo:** `main` (publicado en GitHub Pages: santiagotito.github.io/control_finanzas)
+**Último cambio (2026-12-01, commit 97a5acf): MES DE TRABAJO + TRASPASO DE SALDO**
+- El mes activo **no avanza con el calendario**: avanza cuando Santi toca "Cerrar <mes>" (en Transacciones).
+  - Los cierres se guardan en la hoja **Configuracion** (Tipo `MesCerrado`, Valor `MES-YYYY-MM`).
+  - Al primer uso se registró `MES-2026-10`: el mes de trabajo es noviembre de 2026.
+- Panel (`MonthlyAccountsMatrix`): usa el mes de trabajo. **Las tarjetas se cuentan por MES DE AFECTACIÓN** (mes de la compra), no por mes de pago. Santi lo lleva así; probar por mes de pago fue un error y se revirtió.
+- Transacciones: abre en el mes de trabajo. El botón **"Pasar saldo a <mes siguiente>"** (monto editable) crea 2 movimientos validados en la misma cuenta, con categoría **"Traspaso de saldo"**: salida en el mes y entrada en el siguiente.
+- Los traspasos se excluyen de análisis, insights, BudgetGauge y CashFlowChart (`isCarryover` en `financialUtils`).
+- **OJO:** la config local estaba desactualizada (apuntaba al Web App viejo, con datos hasta sep-2026). Antes de trabajar: **`git pull`**.
+- Pendiente opcional: que el formulario proponga el mes de trabajo en "Mes afectación" (hoy propone el mes del calendario).
 
 **Cambios recientes (últimos 5 commits):**
 - `afce824` Fix login syntax error and improve backend robustness
