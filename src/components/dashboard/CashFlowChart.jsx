@@ -1,6 +1,6 @@
 import React from 'react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from 'recharts';
-import { formatCurrency } from '../../utils/financialUtils';
+import { formatCurrency, isCarryover } from '../../utils/financialUtils';
 import { parseISO, format, getMonth, getYear } from 'date-fns';
 import { es } from 'date-fns/locale';
 
@@ -26,6 +26,7 @@ const CashFlowChart = ({ transactions }) => {
             };
         }
 
+        if (isCarryover(tx)) return; // traspaso entre meses: no es gasto ni ingreso real
         const amount = parseFloat(tx.Monto);
         if (tx.Tipo === 'Ingreso') {
             monthlyData[monthKey].ingresos += amount;

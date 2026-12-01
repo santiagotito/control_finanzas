@@ -1,4 +1,5 @@
-import React, { createContext, useState, useEffect, useContext } from 'react';
+import React, { createContext, useState, useEffect, useContext, useMemo } from 'react';
+import { getActiveMonth, getClosedMonths, addMonthsYM, CLOSED_MONTH_TYPE } from '../utils/financialUtils';
 import api from '../services/api';
 
 const AppContext = createContext();
@@ -210,8 +211,35 @@ export const AppProvider = ({ children }) => {
         return false;
     };
 
+    // Mes de trabajo (lo decide Santi al cerrar cada mes, no el calendario)
+    const activeMonth = useMemo(() => getActiveMonth(settings), [settings]);
+
+    // Primera vez sin cierres: fijar el mes de trabajo para que NO avance solo con el calendario.
+    // Se registra como cerrado el mes anterior al mes de trabajo calculado (una sola vez).
+    const [seededClose, setSeededClose] = useState(false);
+    useEffect(() => {
+        if (seededClose || loading || !Array.isArray(settings)) return;
+        if (!localStorage.getItem('finance_app_user')) return; // solo con sesión iniciada
+        if (getClosedMonths(settings).length > 0) return;
+        setSeededClose(true);
+        api.addSetting(CLOSED_MONTH_TYPE, `MES-${addMonthsYM(activeMonth, -1)}`)
+            .then(r => { if (r && r.status === 'success') loadData(true); })
+            .catch(e => console.error('No se pudo fijar el mes de trabajo', e));
+    }, [settings, loading, seededClose, activeMonth]);
+
+    const closeMonth = async (ym) => {
+        const result = await api.addSetting(CLOSED_MONTH_TYPE, `MES-${ym}`);
+        if (result.status === 'success') {
+            await loadData();
+            return true;
+        }
+        return false;
+    };
+
     return (
         <AppContext.Provider value={{
+            activeMonth,
+            closeMonth,
             transactions,
             accounts,
             goals,

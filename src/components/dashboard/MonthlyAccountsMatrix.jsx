@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { formatCurrency, isEmergencyAccount } from '../../utils/financialUtils';
+import { formatCurrency, isEmergencyAccount, isCarryover } from '../../utils/financialUtils';
 import { generateProjectedTransactions } from '../../utils/projectionUtils';
 import { CalendarRange } from 'lucide-react';
 
@@ -41,12 +41,15 @@ const Row = ({ label, values, labelClass, cellColor, bold = false }) => (
 );
 
 /**
- * Matriz Meses × Cuentas: cuánto hay (saldo en el mes actual) y cuánto está
- * comprometido (pendientes + proyecciones de reglas) por cuenta y por mes.
- * Los meses pasados van en 0: ese dinero ya está reflejado en el saldo actual.
+ * Matriz Meses × Cuentas: cuánto hay (saldo en el mes de trabajo) y cuánto está
+ * comprometido (pendientes + proyecciones de reglas + cargos de tarjeta del mes) por cuenta y por mes.
+ * Las tarjetas se cuentan en su MES DE AFECTACIÓN (mes de la compra), no en el mes de pago.
+ * Los meses anteriores al mes de trabajo van en 0: ese dinero ya está reflejado en el saldo actual.
+ * El mes de trabajo NO avanza con el calendario: avanza cuando Santi cierra el mes.
  */
-const MonthlyAccountsMatrix = ({ transactions, recurringRules, accounts, monthsBack = 2, monthsForward = 9 }) => {
-    const currentMonth = new Date().toISOString().slice(0, 7);
+const MonthlyAccountsMatrix = ({ transactions, recurringRules, accounts, activeMonth, monthsBack = 2, monthsForward = 9 }) => {
+    // "Mes actual" = mes de trabajo (lo cierra Santi), no el mes del calendario
+    const currentMonth = activeMonth || new Date().toISOString().slice(0, 7);
 
     const months = useMemo(() => {
         const arr = [];
@@ -72,7 +75,7 @@ const MonthlyAccountsMatrix = ({ transactions, recurringRules, accounts, monthsB
 
         // 1. Pendientes reales (comprometido ya registrado)
         (transactions || []).forEach(t => {
-            if (!t || t.Estado !== 'Pendiente') return;
+            if (!t || t.Estado !== 'Pendiente' || isCarryover(t)) return;
             const m = txMonth(t);
             if (!m || m < currentMonth || !months.includes(m)) return;
             const amt = parseFloat(t.Monto) || 0;
@@ -80,9 +83,11 @@ const MonthlyAccountsMatrix = ({ transactions, recurringRules, accounts, monthsB
             else add(expense, m, t.Cuenta, amt);
         });
 
-        // 1b. Validados del mes actual en tarjetas (ya ocurrieron pero deben verse en el dashboard)
+        // 1b. Tarjetas: cargos validados del MES DE TRABAJO (por mes de afectación).
+        //     Santi lleva las tarjetas por el mes de la compra: son deuda de ese mes aunque
+        //     se paguen después. Los abonos a la tarjeta (ingresos) restan.
         (transactions || []).forEach(t => {
-            if (!t || t.Estado !== 'Validado') return;
+            if (!t || t.Estado !== 'Validado' || isCarryover(t)) return;
             const m = txMonth(t);
             if (!m || m !== currentMonth || !cardNames.has(t.Cuenta)) return;
             const amt = parseFloat(t.Monto) || 0;
@@ -104,6 +109,18 @@ const MonthlyAccountsMatrix = ({ transactions, recurringRules, accounts, monthsB
             if (a.Tipo === 'Tarjeta de Crédito') return;
             const saldo = parseFloat(a.SaldoActual) || 0;
             if (saldo !== 0) add(income, currentMonth, a.Nombre, saldo);
+        });
+
+        // 4. Traspasos de saldo a meses siguientes ("Pasar saldo a ..."): ese dinero se
+        //    resta del mes de trabajo y aparece como disponible en el mes destino.
+        (transactions || []).forEach(t => {
+            if (!t || t.Estado !== 'Validado' || !isCarryover(t)) return;
+            const m = txMonth(t);
+            if (!m || m <= currentMonth || !months.includes(m)) return;
+            const amt = parseFloat(t.Monto) || 0;
+            const signed = t.Tipo === 'Ingreso' ? amt : -amt;
+            add(income, m, t.Cuenta, signed);
+            add(income, currentMonth, t.Cuenta, -signed);
         });
 
         // Filas: cuentas registradas + cuentas que aparezcan en los datos
@@ -171,7 +188,7 @@ const MonthlyAccountsMatrix = ({ transactions, recurringRules, accounts, monthsB
                     <div>
                         <h3 className="font-bold text-gray-800 text-sm">Resumen Mensual por Cuenta</h3>
                         <p className="text-[11px] text-gray-400">
-                            Mes actual: saldo disponible + pendientes · Meses futuros: comprometido (pendientes y recurrentes) · Meses pasados: 0 (el dinero ya pasó al saldo)
+                            Mes de trabajo (resaltado): saldo disponible + pendientes · Meses siguientes: comprometido (pendientes y recurrentes) · Meses cerrados: 0 (el dinero ya pasó al saldo)
                         </p>
                     </div>
                 </div>

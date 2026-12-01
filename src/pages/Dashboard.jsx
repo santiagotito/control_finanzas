@@ -7,7 +7,7 @@ import TodayCardSuggestion from '../components/dashboard/TodayCardSuggestion';
 import SavingsSplitSimulator from '../components/dashboard/SavingsSplitSimulator';
 
 const Dashboard = () => {
-    const { loading, error, transactions, recurringRules, accounts } = useAppContext();
+    const { loading, error, transactions, recurringRules, accounts, activeMonth } = useAppContext();
 
     if (loading) {
         return (
@@ -52,6 +52,7 @@ const Dashboard = () => {
                 transactions={transactions}
                 recurringRules={recurringRules}
                 accounts={accounts}
+                activeMonth={activeMonth}
             />
         </div>
     );

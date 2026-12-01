@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useAppContext } from '../context/AppContext';
-import { getCategoryAlerts, formatCurrency } from '../utils/financialUtils';
+import { getCategoryAlerts, formatCurrency, isCarryover } from '../utils/financialUtils';
 import { getRuleStatus } from '../utils/projectionUtils';
 
 export const useSmartInsights = () => {
@@ -105,7 +105,7 @@ export const useSmartInsights = () => {
         }
 
         // C. Análisis de Déficit / Presupuesto
-        const monthly = transactions.filter(t => (t.MesAfectacion || t.Fecha || '').substring(0, 7) === today.toISOString().substring(0, 7));
+        const monthly = transactions.filter(t => !isCarryover(t) && (t.MesAfectacion || t.Fecha || '').substring(0, 7) === today.toISOString().substring(0, 7));
         const income = monthly.filter(t => t.Tipo === 'Ingreso').reduce((s, t) => s + parseFloat(t.Monto || 0), 0);
         const expense = monthly.filter(t => t.Tipo === 'Gasto').reduce((s, t) => s + parseFloat(t.Monto || 0), 0);
 

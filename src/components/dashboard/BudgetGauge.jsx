@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { PieChart, Pie, Cell, ResponsiveContainer } from 'recharts';
-import { calculateMonthlyTotals, formatCurrency } from '../../utils/financialUtils';
+import { calculateMonthlyTotals, formatCurrency, isCarryover } from '../../utils/financialUtils';
 import { generateProjectedTransactions } from '../../utils/projectionUtils';
 
 const BudgetGauge = ({ transactions, budgetLimit = 0, currentMonthExpense = 0, recurringRules = [] }) => {
@@ -28,6 +28,7 @@ const BudgetGauge = ({ transactions, budgetLimit = 0, currentMonthExpense = 0, r
 
             // 1. Sumar lo que ya pasó en el año (Transacciones Reales de Enero a Hoy)
             (transactions || []).forEach(t => {
+                if (isCarryover(t)) return; // traspaso entre meses: no es gasto ni ingreso real
                 const d = new Date(t.Fecha || t.MesAfectacion);
                 if (d.getFullYear() === currentYear) {
                     const amt = parseFloat(t.Monto) || 0;

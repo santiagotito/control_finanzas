@@ -18,7 +18,7 @@ export const calculateMonthlyTotals = (transactions) => {
     const end = endOfMonth(now);
 
     const monthlyTransactions = transactions.filter(tx =>
-        isWithinInterval(parseISO(tx.FechaCreacion || tx.Fecha), { start, end })
+        tx.Categoria !== 'Traspaso de saldo' && isWithinInterval(parseISO(tx.FechaCreacion || tx.Fecha), { start, end })
     );
 
     const income = monthlyTransactions
@@ -36,7 +36,7 @@ export const calculateCategoryTotals = (transactions) => {
     const totals = {};
 
     transactions
-        .filter(tx => tx.Tipo === 'Gasto')
+        .filter(tx => tx.Tipo === 'Gasto' && tx.Categoria !== 'Traspaso de saldo')
         .forEach(tx => {
             const amount = parseFloat(tx.Monto) || 0;
             if (totals[tx.Categoria]) {
@@ -135,4 +135,62 @@ export const getFinancialKPIs = (transactions, accounts) => {
         monthlyIncome: monthlyStats.income,
         monthlyExpense: monthlyStats.expense
     };
+};
+
+// ------------------------------------------------------------------
+// MES DE TRABAJO Y TRASPASOS ENTRE MESES
+// El mes "activo" no lo decide el calendario: lo decide Santi al cerrar
+// cada mes. Los cierres se guardan en la hoja Configuracion como
+// { Tipo: 'MesCerrado', Valor: 'MES-YYYY-MM' }. Se guarda con prefijo para que
+// Google Sheets no lo convierta en fecha.
+// ------------------------------------------------------------------
+export const CARRYOVER_CATEGORY = 'Traspaso de saldo';
+export const CLOSED_MONTH_TYPE = 'MesCerrado';
+
+const MONTHS_SHORT = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const MONTHS_LONG = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+/** Traspaso de saldo entre meses: no es un gasto ni un ingreso real. */
+export const isCarryover = (tx) => tx && tx.Categoria === CARRYOVER_CATEGORY;
+
+export const addMonthsYM = (ym, n) => {
+    const [y, m] = ym.split('-').map(Number);
+    const d = new Date(y, m - 1 + n, 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+};
+
+export const monthShortLabel = (ym) => {
+    const [y, m] = ym.split('-');
+    return `${MONTHS_SHORT[parseInt(m, 10) - 1]}-${y.slice(2)}`;
+};
+
+export const monthLongLabel = (ym) => {
+    const [y, m] = ym.split('-');
+    return `${MONTHS_LONG[parseInt(m, 10) - 1]} ${y}`;
+};
+
+export const lastDayOfMonth = (ym) => {
+    const [y, m] = ym.split('-').map(Number);
+    return `${ym}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
+};
+
+/** Meses cerrados (YYYY-MM) leídos de la hoja Configuracion. */
+export const getClosedMonths = (settings = []) =>
+    settings
+        .filter(s => s && s.Tipo === CLOSED_MONTH_TYPE)
+        .map(s => String(s.Valor || '').match(/(\d{4})-(\d{2})/))
+        .filter(Boolean)
+        .map(m => `${m[1]}-${m[2]}`)
+        .sort();
+
+/**
+ * Mes de trabajo: el mes siguiente al último cierre.
+ * Si nunca se cerró un mes, el mes anterior al del calendario, para que
+ * el mes recién terminado no se dé por cerrado solo.
+ */
+export const getActiveMonth = (settings = []) => {
+    const closed = getClosedMonths(settings);
+    const calendarMonth = new Date().toISOString().slice(0, 7);
+    if (closed.length) return addMonthsYM(closed[closed.length - 1], 1);
+    return addMonthsYM(calendarMonth, -1);
 };

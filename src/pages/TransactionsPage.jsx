@@ -1,14 +1,23 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useAppContext } from '../context/AppContext';
 import TransactionForm from '../components/forms/TransactionForm';
-import { formatCurrency } from '../utils/financialUtils';
+import { formatCurrency, CARRYOVER_CATEGORY, addMonthsYM, monthShortLabel, monthLongLabel, lastDayOfMonth } from '../utils/financialUtils';
 import { generateProjectedTransactions, getInstallmentInfo } from '../utils/projectionUtils';
-import { CheckCircle2, Circle, Clock, AlertCircle, Calendar as CalendarIcon, ArrowRight, Loader2, Trash2, Pencil, RotateCcw, Settings2, Save } from 'lucide-react';
+import { CheckCircle2, Circle, Clock, AlertCircle, Calendar as CalendarIcon, ArrowRight, Loader2, Trash2, Pencil, RotateCcw, Settings2, Save, ArrowRightLeft, Lock } from 'lucide-react';
 import { API_URL } from '../config';
 
 const TransactionsPage = () => {
-    const { transactions, recurringRules, loading, addTransaction, updateTransaction, deleteTransaction, refreshData, accounts, updateAccount } = useAppContext();
-    const [selectedDate, setSelectedDate] = useState(new Date().toISOString().slice(0, 7)); // YYYY-MM
+    const { transactions, recurringRules, loading, addTransaction, updateTransaction, deleteTransaction, refreshData, accounts, updateAccount, activeMonth, closeMonth, addCategory } = useAppContext();
+    // El mes que se abre por defecto es el MES DE TRABAJO (no el del calendario)
+    const [selectedDate, setSelectedDate] = useState(activeMonth); // YYYY-MM
+    const [userPickedMonth, setUserPickedMonth] = useState(false);
+    useEffect(() => {
+        if (!userPickedMonth && activeMonth) setSelectedDate(activeMonth);
+    }, [activeMonth, userPickedMonth]);
+
+    // Pasar saldo al mes siguiente
+    const [showCarryover, setShowCarryover] = useState(false);
+    const [carryAmount, setCarryAmount] = useState('');
     const [statusFilter, setStatusFilter] = useState('Todos');
     const [typeFilter, setTypeFilter] = useState('Todos');
     const [accountFilter, setAccountFilter] = useState('Todas');
@@ -323,6 +332,82 @@ const TransactionsPage = () => {
         }
     };
 
+
+    // ---------- MES DE TRABAJO: pasar saldo y cerrar mes ----------
+    const nextMonth = selectedDate ? addMonthsYM(selectedDate, 1) : null;
+    const disponibleReal = stats.income.valid - stats.expense.valid;
+    const selectedMoneyAccount = useMemo(() => {
+        if (accountFilter === 'Todas') return null;
+        return accounts.find(a =>
+            String(a.Nombre).trim().toUpperCase() === String(accountFilter).trim().toUpperCase() &&
+            a.Tipo !== 'Tarjeta de Crédito'
+        ) || null;
+    }, [accountFilter, accounts]);
+    const canCarryover = filterMode === 'month' && !!selectedMoneyAccount && disponibleReal > 0.005;
+
+    const openCarryover = () => {
+        setCarryAmount(disponibleReal.toFixed(2));
+        setShowCarryover(true);
+    };
+
+    const handleCarryover = async () => {
+        const amount = Math.round((parseFloat(carryAmount) || 0) * 100) / 100;
+        if (amount <= 0) { alert('Ingresa un monto mayor a 0'); return; }
+        if (amount > disponibleReal + 0.005) {
+            if (!window.confirm(`Vas a pasar ${formatCurrency(amount)}, más que el disponible real (${formatCurrency(disponibleReal)}). ¿Continuar?`)) return;
+        }
+        setProcessingId('carryover');
+        try {
+            // La categoría tiene que existir para ingreso y para gasto
+            await addCategory('Gasto', CARRYOVER_CATEGORY);
+            await addCategory('Ingreso', CARRYOVER_CATEGORY);
+            const cuenta = selectedMoneyAccount.Nombre;
+            const salida = await addTransaction({
+                date: lastDayOfMonth(selectedDate),
+                type: 'Gasto',
+                category: CARRYOVER_CATEGORY,
+                amount,
+                account: cuenta,
+                description: `Saldo pasado a ${monthShortLabel(nextMonth)}`,
+                MesAfectacion: selectedDate,
+                Estado: 'Validado'
+            });
+            if (!salida) { alert('Error al registrar la salida del mes'); return; }
+            const entrada = await addTransaction({
+                date: `${nextMonth}-01`,
+                type: 'Ingreso',
+                category: CARRYOVER_CATEGORY,
+                amount,
+                account: cuenta,
+                description: `Saldo traído de ${monthShortLabel(selectedDate)}`,
+                MesAfectacion: nextMonth,
+                Estado: 'Validado'
+            });
+            if (!entrada) {
+                alert(`Se registró la salida de ${monthShortLabel(selectedDate)} pero falló la entrada en ${monthShortLabel(nextMonth)}. Revisa y agrégala a mano.`);
+                return;
+            }
+            setShowCarryover(false);
+        } catch (e) {
+            console.error(e);
+            alert('Error al pasar el saldo');
+        } finally {
+            setProcessingId(null);
+        }
+    };
+
+    const handleCloseMonth = async () => {
+        if (!window.confirm(`¿Cerrar ${monthLongLabel(activeMonth)}?\n\nEl mes de trabajo pasa a ${monthLongLabel(addMonthsYM(activeMonth, 1))}. Antes, pasa los saldos que quieras llevar al mes siguiente.`)) return;
+        setProcessingId('close-month');
+        try {
+            const ok = await closeMonth(activeMonth);
+            if (!ok) alert('Error al cerrar el mes');
+            else setUserPickedMonth(false);
+        } finally {
+            setProcessingId(null);
+        }
+    };
+
     return (
         <div className="space-y-4">
             <header className="space-y-3">
@@ -352,7 +437,7 @@ const TransactionsPage = () => {
                             <input
                                 type="month"
                                 value={selectedDate}
-                                onChange={(e) => setSelectedDate(e.target.value)}
+                                onChange={(e) => { setSelectedDate(e.target.value); setUserPickedMonth(true); }}
                                 className="pl-2 pr-1 py-1 border border-gray-200 rounded-md text-sm focus:ring-1 focus:ring-indigo-500 outline-none w-[130px]"
                             />
                         ) : (
@@ -411,6 +496,76 @@ const TransactionsPage = () => {
                         </select>
                     </div>
                 </div>
+
+                {/* Barra del MES DE TRABAJO */}
+                {filterMode === 'month' && activeMonth && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 bg-indigo-50 border border-indigo-100 rounded-lg px-3 py-2 text-sm">
+                        <div className="flex items-center gap-2 text-indigo-900">
+                            <CalendarIcon size={16} className="text-indigo-500" />
+                            <span>
+                                Mes de trabajo: <b className="capitalize">{monthLongLabel(activeMonth)}</b>
+                                <span className="text-indigo-400"> · sigue abierto hasta que lo cierres</span>
+                            </span>
+                            {selectedDate !== activeMonth && (
+                                <button
+                                    onClick={() => { setSelectedDate(activeMonth); setUserPickedMonth(false); }}
+                                    className="text-xs text-indigo-600 underline ml-1"
+                                >
+                                    volver al mes de trabajo
+                                </button>
+                            )}
+                        </div>
+                        <button
+                            onClick={handleCloseMonth}
+                            disabled={processingId === 'close-month'}
+                            className="flex items-center gap-1.5 text-xs font-bold bg-white border border-indigo-200 text-indigo-700 px-3 py-1.5 rounded-md hover:bg-indigo-100 transition-colors"
+                        >
+                            {processingId === 'close-month' ? <Loader2 size={14} className="animate-spin" /> : <Lock size={14} />}
+                            Cerrar <span className="capitalize">{monthLongLabel(activeMonth)}</span>
+                        </button>
+                    </div>
+                )}
+
+                {/* Modal: pasar saldo al mes siguiente */}
+                {showCarryover && selectedMoneyAccount && (
+                    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
+                        <div className="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6">
+                            <h3 className="text-lg font-bold text-gray-800 mb-1 flex items-center gap-2">
+                                <ArrowRightLeft className="text-indigo-600" size={20} />
+                                Pasar saldo a {monthShortLabel(nextMonth)}
+                            </h3>
+                            <p className="text-sm text-gray-500 mb-4">
+                                Cuenta <b>{selectedMoneyAccount.Nombre}</b>. Disponible real en {monthShortLabel(selectedDate)}: <b>{formatCurrency(disponibleReal)}</b>.
+                            </p>
+                            <label className="block text-xs font-bold text-gray-400 uppercase mb-1">Monto a pasar</label>
+                            <input
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                value={carryAmount}
+                                onChange={e => setCarryAmount(e.target.value)}
+                                className="w-full px-4 py-2 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none font-bold text-lg"
+                                autoFocus
+                            />
+                            <p className="text-[11px] text-gray-400 mt-2">
+                                Se crean 2 movimientos en la misma cuenta: −{formatCurrency(parseFloat(carryAmount) || 0)} en {monthShortLabel(selectedDate)} y +{formatCurrency(parseFloat(carryAmount) || 0)} en {monthShortLabel(nextMonth)}. El saldo de la cuenta no cambia.
+                            </p>
+                            <div className="flex gap-2 mt-6">
+                                <button onClick={() => setShowCarryover(false)} className="flex-1 px-4 py-2.5 text-sm font-bold text-gray-400 hover:text-gray-600">
+                                    Cancelar
+                                </button>
+                                <button
+                                    onClick={handleCarryover}
+                                    disabled={processingId === 'carryover'}
+                                    className="flex-1 bg-indigo-600 text-white rounded-xl px-4 py-2.5 text-sm font-bold hover:bg-indigo-700 flex items-center justify-center gap-2"
+                                >
+                                    {processingId === 'carryover' ? <Loader2 size={16} className="animate-spin" /> : <ArrowRightLeft size={16} />}
+                                    Pasar saldo
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
 
                 {/* Modal de Configuración de Tarjeta */}
                 {showCardSettings && (
@@ -514,6 +669,14 @@ const TransactionsPage = () => {
                                     }`}>
                                     {formatCurrency(stats.income.valid - stats.expense.valid)}
                                 </span>
+                                {canCarryover && (
+                                    <button
+                                        onClick={openCarryover}
+                                        className="mt-1 flex items-center gap-1 text-[11px] font-bold text-indigo-600 hover:text-indigo-800"
+                                    >
+                                        <ArrowRightLeft size={12} /> Pasar saldo a {monthShortLabel(nextMonth)}
+                                    </button>
+                                )}
                             </div>
                             <div className="text-right">
                                 <span className="text-[10px] text-blue-400 font-medium uppercase block">Proyección Fin Mes</span>
