@@ -1,6 +1,8 @@
 # PROJECT HANDOVER — Control Financiero
 
 ## ESTADO ACTUAL
+
+> **2026-12-03 (commit ed26641, publicado):** el resumen mensual ahora suma los cargos **validados** de tarjeta de los **meses siguientes** al mes de trabajo, por mes de afectación. Antes solo contaba los del mes de trabajo, y la Black de dic-26 salía en 0 teniendo 277,73. No hay doble conteo: una regla recurrente ya registrada con el mismo nombre en ese mes no se proyecta.
 > Última actualización: 2026-12-01
 
 **Branch activo:** `main` (publicado en GitHub Pages: santiagotito.github.io/control_finanzas)
