@@ -83,16 +83,19 @@ const MonthlyAccountsMatrix = ({ transactions, recurringRules, accounts, activeM
             else add(expense, m, t.Cuenta, amt);
         });
 
-        // 1b. Tarjetas: cargos validados del MES DE TRABAJO (por mes de afectación).
-        //     Santi lleva las tarjetas por el mes de la compra: son deuda de ese mes aunque
-        //     se paguen después. Los abonos a la tarjeta (ingresos) restan.
+        // 1b. Tarjetas: cargos validados del mes de trabajo Y de los meses siguientes
+        //     (por mes de afectación). Santi lleva las tarjetas por el mes de la compra: son
+        //     deuda de ese mes aunque se paguen después. Los abonos a la tarjeta (ingresos) restan.
+        //     Incluye meses futuros porque Santi ya registra (y valida) compras de diciembre
+        //     mientras noviembre sigue abierto; las reglas recurrentes ya cumplidas no se
+        //     vuelven a proyectar, así que no hay doble conteo.
         (transactions || []).forEach(t => {
             if (!t || t.Estado !== 'Validado' || isCarryover(t)) return;
             const m = txMonth(t);
-            if (!m || m !== currentMonth || !cardNames.has(t.Cuenta)) return;
+            if (!m || m < currentMonth || !months.includes(m) || !cardNames.has(t.Cuenta)) return;
             const amt = parseFloat(t.Monto) || 0;
-            if (t.Tipo === 'Ingreso') add(income, currentMonth, t.Cuenta, amt);
-            else add(expense, currentMonth, t.Cuenta, amt);
+            if (t.Tipo === 'Ingreso') add(income, m, t.Cuenta, amt);
+            else add(expense, m, t.Cuenta, amt);
         });
 
         // 2. Proyecciones de reglas recurrentes (comprometido futuro)
