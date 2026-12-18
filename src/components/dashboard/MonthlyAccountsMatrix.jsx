@@ -126,6 +126,22 @@ const MonthlyAccountsMatrix = ({ transactions, recurringRules, accounts, activeM
             add(income, currentMonth, t.Cuenta, -signed);
         });
 
+        // 4b. Movimientos VALIDADOS de cuentas de dinero con fecha en un mes FUTURO:
+        //     ya están sumados en SaldoActual (que se vuelca entero al mes de trabajo en la
+        //     sección 3), pero conceptualmente pertenecen a su mes. Sin esto, un ingreso/gasto
+        //     que registrás a futuro "se filtra" de vuelta al mes de trabajo. Los reubicamos:
+        //     aparecen en su mes real y se quitan del mes de trabajo.
+        (transactions || []).forEach(t => {
+            if (!t || t.Estado !== 'Validado' || isCarryover(t)) return;
+            const m = txMonth(t);
+            if (!m || m <= currentMonth || !months.includes(m)) return;
+            if (cardNames.has(t.Cuenta)) return; // las tarjetas ya se manejan en 1b
+            const amt = parseFloat(t.Monto) || 0;
+            const signed = t.Tipo === 'Ingreso' ? amt : -amt;
+            add(income, m, t.Cuenta, signed);             // aparece en su mes real
+            add(income, currentMonth, t.Cuenta, -signed); // se quita del mes de trabajo
+        });
+
         // Filas: cuentas registradas + cuentas que aparezcan en los datos
         const emergencyNames = new Set(
             accounts.filter(a => a.Tipo !== 'Tarjeta de Crédito' && isEmergencyAccount(a)).map(a => a.Nombre)
